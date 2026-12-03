@@ -315,7 +315,7 @@
             <div class="control-group">
                 <label>Sebango</label>
                 <select id="sebangoFilter" onchange="applyFilters()">
-                    <option value="Todos">Todos los Sebangos</option>
+                    <option value="Todos">Todos los Sebango</option>
                 </select>
             </div>
         </div>
@@ -331,8 +331,8 @@
     <!-- KPIs -->
     <div class="kpi-container">
         <div class="kpi-card">
-            <div class="kpi-label">Kanbans Entregados</div>
-            <div class="kpi-value" id="kpiKanbans">0</div>
+            <div class="kpi-label">Kanban Entregados</div>
+            <div class="kpi-value" id="kpiKanban">0</div>
             <div class="kpi-sub" id="kpiRegistros">0 movimientos registrados</div>
         </div>
         <div class="kpi-card accent">
@@ -341,14 +341,14 @@
             <div class="kpi-sub">Volumen total surtido</div>
         </div>
         <div class="kpi-card orange">
-            <div class="kpi-label">Sebangos Activos</div>
+            <div class="kpi-label">Sebango Activos</div>
             <div class="kpi-value" id="kpiSebangos">0</div>
             <div class="kpi-sub" id="kpiTopSebango">Líder: —</div>
         </div>
         <div class="kpi-card purple">
-            <div class="kpi-label">Promedio Pzas / Kanban</div>
-            <div class="kpi-value" id="kpiAvgQpc">0</div>
-            <div class="kpi-sub">Tamaño medio de lote</div>
+            <div class="kpi-label">Promedio Diario de Piezas</div>
+            <div class="kpi-value" id="kpiDailyAvg">0</div>
+            <div class="kpi-sub" id="kpiActiveDays">En 0 días operativos</div>
         </div>
     </div>
 
@@ -397,7 +397,7 @@
                     <thead>
                         <tr>
                             <th>Sebango</th>
-                            <th class="num">Kanbans</th>
+                            <th class="num">Kanban</th>
                             <th class="num">Piezas</th>
                             <th class="num">% Total</th>
                         </tr>
@@ -481,7 +481,7 @@
             if (s) set.add(s);
         });
         const sorted = Array.from(set).sort();
-        select.innerHTML = '<option value="Todos">Todos los Sebangos</option>';
+        select.innerHTML = '<option value="Todos">Todos los Sebango</option>';
         sorted.forEach(s => {
             const opt = document.createElement('option');
             opt.value = s;
@@ -588,9 +588,9 @@
             if (turnoFilter !== 'Todos' && turno !== turnoFilter) return;
             if (sebangoFilter !== 'Todos' && sebango !== sebangoFilter) return;
 
-            const rawKanbans = row['Cantidad de Kanbans'] || row['Cantidad_de_Kanbans'] || row['CANTIDAD DE KANBANS'] || 0;
+            const rawKanban = row['Cantidad de Kanbans'] || row['Cantidad_de_Kanbans'] || row['CANTIDAD DE KANBANS'] || row['Cantidad de Kanban'] || 0;
             const rawQpc = row['QPC'] || 0;
-            const kanbans = parseFloat(rawKanbans) || 0;
+            const kanban = parseFloat(rawKanban) || 0;
             const qpc = parseFloat(rawQpc) || 0;
 
             filtered.push({
@@ -598,8 +598,8 @@
                 dayKey: dateObj ? formatDateInput(dateObj) : 'Sin fecha',
                 turno,
                 sebango,
-                kanbans,
-                piezas: kanbans * qpc
+                kanban,
+                piezas: kanban * qpc
             });
         });
 
@@ -607,7 +607,7 @@
     }
 
     function updateDashboard(data) {
-        let totalKanbans = 0;
+        let totalKanban = 0;
         let totalPiezas = 0;
         let turno1Piezas = 0;
         let turno2Piezas = 0;
@@ -615,16 +615,16 @@
         let dailyMap = {};
 
         data.forEach(item => {
-            totalKanbans += item.kanbans;
+            totalKanban += item.kanban;
             totalPiezas += item.piezas;
 
             if (item.turno === '1') turno1Piezas += item.piezas;
             else turno2Piezas += item.piezas;
 
             if (!sebangoMap[item.sebango]) {
-                sebangoMap[item.sebango] = { kanbans: 0, piezas: 0 };
+                sebangoMap[item.sebango] = { kanban: 0, piezas: 0 };
             }
-            sebangoMap[item.sebango].kanbans += item.kanbans;
+            sebangoMap[item.sebango].kanban += item.kanban;
             sebangoMap[item.sebango].piezas += item.piezas;
 
             if (item.dayKey !== 'Sin fecha') {
@@ -633,17 +633,22 @@
         });
 
         const sortedSebangos = Object.keys(sebangoMap).sort((a, b) => sebangoMap[b].piezas - sebangoMap[a].piezas);
-        const avgQpc = totalKanbans > 0 ? Math.round(totalPiezas / totalKanbans) : 0;
+        const sortedDays = Object.keys(dailyMap).sort();
+        const activeDaysCount = sortedDays.length;
+        const dailyAvgPiezas = activeDaysCount > 0 ? Math.round(totalPiezas / activeDaysCount) : 0;
 
         // KPIs
-        document.getElementById('kpiKanbans').innerText = totalKanbans.toLocaleString('en-US');
+        document.getElementById('kpiKanban').innerText = totalKanban.toLocaleString('en-US');
         document.getElementById('kpiRegistros').innerText = `${data.length.toLocaleString('en-US')} registros filtrados`;
         document.getElementById('kpiPiezas').innerText = totalPiezas.toLocaleString('en-US');
         document.getElementById('kpiSebangos').innerText = sortedSebangos.length;
         document.getElementById('kpiTopSebango').innerText = sortedSebangos.length > 0
             ? `Líder: ${sortedSebangos[0]} (${sebangoMap[sortedSebangos[0]].piezas.toLocaleString('en-US')} pzas)`
             : 'Líder: —';
-        document.getElementById('kpiAvgQpc').innerText = avgQpc.toLocaleString('en-US');
+        document.getElementById('kpiDailyAvg').innerText = dailyAvgPiezas.toLocaleString('en-US');
+        document.getElementById('kpiActiveDays').innerText = activeDaysCount === 1
+            ? 'En 1 día operativo'
+            : `En ${activeDaysCount} días operativos`;
 
         // Tabla con % de participación
         const tbody = document.querySelector('#summaryTable tbody');
@@ -651,7 +656,7 @@
 
         sortedSebangos.forEach(sebango => {
             const pzas = sebangoMap[sebango].piezas;
-            const kbs = sebangoMap[sebango].kanbans;
+            const kbs = sebangoMap[sebango].kanban;
             const pct = totalPiezas > 0 ? ((pzas / totalPiezas) * 100).toFixed(1) : '0.0';
 
             const tr = document.createElement('tr');
@@ -669,7 +674,6 @@
         filterTableRows();
 
         // 1. Gráfica Tendencia Diaria
-        const sortedDays = Object.keys(dailyMap).sort();
         const trendLabels = sortedDays.map(d => {
             const [, m, day] = d.split('-');
             return `${day}/${m}`;
