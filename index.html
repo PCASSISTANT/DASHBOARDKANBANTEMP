@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard Control de Kanban KTMEX </title>
+    <title>Dashboard Control de Kanban KTMEX</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
@@ -12,7 +12,6 @@
         .container { max-width: 1200px; margin: auto; }
         .header { background-color: var(--primary-color); color: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
         .header h1 { margin: 0; font-size: 1.8em; }
-        .upload-btn { cursor: pointer; background: white; color: var(--primary-color); padding: 10px 15px; border-radius: 6px; font-weight: bold; display: inline-block; }
         .controls { background: var(--card-bg); padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 15px; align-items: flex-end; }
         .control-group { display: flex; flex-direction: column; }
         .control-group label { font-size: 0.85em; font-weight: bold; margin-bottom: 5px; color: #555; }
@@ -37,11 +36,9 @@
 
 <div class="container">
     <div class="header">
-        <h1>Dashboard Kanban </h1>
+        <h1>Dashboard Kanban</h1>
         <div>
-            <label for="csvFileInput" class="upload-btn">Sustituir CSV en Nube</label>
-            <input type="file" id="csvFileInput" accept=".csv" style="display: none;">
-            <button onclick="loadData()" style="background: white; color: var(--primary-color); margin-left:10px;">↻ Actualizar Datos</button>
+            <button onclick="loadData()" style="background: white; color: var(--primary-color);">↻ Actualizar Datos</button>
         </div>
     </div>
 
@@ -99,29 +96,15 @@
 </div>
 
 <script>
-    // NUEVA URL ACTUALIZADA
-    const GOOGLE_APP_URL = "https://script.google.com/macros/s/AKfycbxh8bJnWJs6FUm4gyrfGDZcXKonLEYRrc1oG5u6u2lmjMg0X-nhjSvXUF8U5Vkhf3zg/exec"; 
+    const SHEET_ID = "1elwugHtaMmviSiEuTWiMgJLIh8BGsBOkAlMYi_te8Mc";
+    // Si necesitas una pestaña específica, agrega &sheet=NombreDePestana al final
+    const SHEET_CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv`;
 
     let rawData = [];
     let chartInstance = null;
 
     window.onload = function() {
         loadData();
-
-        document.getElementById('csvFileInput').addEventListener('change', function(e) {
-            const file = e.target.files[0];
-            if (!file) return;
-
-            Papa.parse(file, {
-                header: true,
-                skipEmptyLines: true,
-                complete: function(results) {
-                    const newData = results.data.filter(row => row['Fecha de Registro'] || row['Fecha_de_Registro']);
-                    uploadDataToCloud(newData);
-                    e.target.value = ''; 
-                }
-            });
-        });
     };
 
     function showStatus(msg, isError = false) {
@@ -132,49 +115,49 @@
     }
 
     async function loadData() {
-        showStatus("⏳ Descargando datos desde la nube...");
+        showStatus("⏳ Consultando hoja de cálculo en vivo...");
         try {
-            const response = await fetch(GOOGLE_APP_URL);
-            const data = await response.json();
-            rawData = data;
-            applyFilters();
-            showStatus(`✅ Conectado. Total de registros visualizados: ${rawData.length}`);
-        } catch (error) {
-            console.error(error);
-            showStatus("❌ Error al conectar con la base de datos.", true);
-        }
-    }
+            const urlWithCacheBust = `${SHEET_CSV_URL}&_t=${Date.now()}`;
+            const response = await fetch(urlWithCacheBust);
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            const csvText = await response.text();
 
-    async function uploadDataToCloud(dataArray) {
-        showStatus("⬆️ Sustituyendo base de datos en la nube. Por favor, espera...");
-        try {
-            await fetch(GOOGLE_APP_URL, {
-                method: 'POST',
-                body: JSON.stringify(dataArray), 
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+            if (csvText.trim().startsWith("<!DOCTYPE html") || csvText.includes("ServiceLogin")) {
+                throw new Error("Acceso restringido o hoja no publicada");
+            }
+
+            const parsed = Papa.parse(csvText, {
+                header: true,
+                skipEmptyLines: true
             });
-            showStatus("✅ Registros reemplazados correctamente. Actualizando vista...");
-            await loadData(); 
+
+            rawData = parsed.data.filter(row =>
+                row['Fecha de Registro'] || row['Fecha de Registro '] || row['Fecha_de_Registro'] || row['FECHA DE REGISTRO']
+            );
+
+            applyFilters();
+            showStatus(`✅ Conectado directamente a la hoja. Registros cargados: ${rawData.length}`);
         } catch (error) {
             console.error(error);
-            showStatus("❌ Hubo un error al subir los registros.", true);
+            showStatus("❌ No se pudo leer la hoja. Revisa que esté publicada en la web o compartida como 'Cualquiera con el enlace puede leer'.", true);
         }
     }
 
-    // Parseo de fechas ultra robusto para cualquier formato de Excel/Google Sheets
     function parseDate(dateStr) {
         if (!dateStr) return null;
         try {
             const parts = String(dateStr).trim().split(' ');
             let dateParts = parts[0].includes('-') ? parts[0].split('-') : parts[0].split('/');
-            
+
             let day, month, year;
-            if (dateParts[0].length === 4) { // Formato YYYY-MM-DD
+            if (dateParts[0].length === 4) {
                 year = dateParts[0]; month = dateParts[1]; day = dateParts[2];
-            } else { // Formato DD/MM/YYYY
+            } else {
                 day = dateParts[0]; month = dateParts[1]; year = dateParts[2];
             }
-            
+
             let hour = 0, minute = 0;
             if (parts.length > 1) {
                 const timeParts = parts[1].split(':');
@@ -192,7 +175,7 @@
         const hours = dateObj.getHours();
         const minutes = dateObj.getMinutes();
         const timeVal = hours + (minutes / 60);
-        
+
         if (timeVal >= 6.6 && timeVal < 17.5) {
             return '1';
         } else {
@@ -209,13 +192,11 @@
         const endObj = endInput ? new Date(endInput + 'T23:59:59') : null;
 
         let filtered = rawData.filter(row => {
-            // Buscamos las columnas tolerando variaciones de mayúsculas o guiones
             const dateStr = row['Fecha de Registro'] || row['Fecha de Registro '] || row['Fecha_de_Registro'] || row['FECHA DE REGISTRO'];
-            
-            if(!dateStr) return false; 
+            if (!dateStr) return false;
 
             const dateObj = parseDate(dateStr);
-            if (!dateObj) return true; // Si no puede leer la fecha, al menos no borra la fila.
+            if (!dateObj) return true;
 
             const turno = getTurno(dateObj);
 
@@ -226,11 +207,10 @@
             return true;
         });
 
-        // Cálculo de métricas
         filtered.forEach(row => {
             const rawKanbans = row['Cantidad de Kanbans'] || row['Cantidad_de_Kanbans'] || row['CANTIDAD DE KANBANS'] || 0;
             const rawQpc = row['QPC'] || 0;
-            
+
             row._kanbans = parseFloat(rawKanbans) || 0;
             row._qpc = parseFloat(rawQpc) || 0;
             row._piezas = row._kanbans * row._qpc;
@@ -261,9 +241,9 @@
 
         const tbody = document.querySelector('#summaryTable tbody');
         tbody.innerHTML = '';
-        
+
         const sortedSebangos = Object.keys(sebangoMap).sort((a, b) => sebangoMap[b].piezas - sebangoMap[a].piezas);
-        
+
         sortedSebangos.forEach(sebango => {
             const tr = document.createElement('tr');
             tr.innerHTML = `
@@ -281,7 +261,7 @@
         if (chartInstance) {
             chartInstance.destroy();
         }
-        
+
         chartInstance = new Chart(ctx, {
             type: 'bar',
             data: {
